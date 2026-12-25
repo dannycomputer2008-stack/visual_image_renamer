@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>图片可视化排序与重命名</title>
+<style>
+:root{font-family:Inter,"Segoe UI",Arial,sans-serif;color:#20242b;background:#f4f6f8}
+*{box-sizing:border-box}body{margin:0;padding:28px}
+.app{max-width:1200px;margin:auto}
+header{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:22px}
+h1{font-size:25px;margin:0 0 6px}p{margin:0;color:#68717e;font-size:14px}
+.panel{background:white;border:1px solid #e2e6eb;border-radius:14px;padding:18px;margin-bottom:16px;box-shadow:0 2px 8px #17203308}
+.toolbar{display:flex;flex-wrap:wrap;gap:12px;align-items:end}
+.field{display:flex;flex-direction:column;gap:6px}.field label{font-size:12px;color:#68717e}
+input,select{height:40px;border:1px solid #d8dde5;border-radius:8px;padding:0 11px;font:inherit;background:#fff;min-width:100px}
+#prefix{width:230px}#start{width:90px}#digits{width:90px}
+button{height:40px;border:0;border-radius:8px;padding:0 15px;font:600 14px inherit;cursor:pointer}
+.primary{background:#1769e0;color:white}.secondary{background:#edf1f5;color:#26313f}.danger{background:#fff0ef;color:#b42318}
+button:disabled{opacity:.45;cursor:not-allowed}
+.status{margin-left:auto;color:#68717e;font-size:13px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(165px,1fr));gap:13px}
+.card{border:1px solid #e0e5eb;border-radius:11px;overflow:hidden;background:#fff;cursor:grab;position:relative;transition:border .12s,transform .12s}
+.card.dragging{opacity:.35;border:2px dashed #1769e0}.card.over{outline:3px solid #8ab7ff;transform:scale(1.015)}
+.thumb{height:142px;background:#eef1f4;display:flex;align-items:center;justify-content:center;overflow:hidden}
+.thumb img{width:100%;height:100%;object-fit:contain}
+.meta{padding:9px 10px}.number{font-size:11px;color:#1769e0;font-weight:700;margin-bottom:4px}
+.filename{font-size:12px;line-height:1.4;word-break:break-all;color:#303844;min-height:34px}
+.newname{font-size:11px;color:#12805c;word-break:break-all;margin-top:5px}
+.empty{border:2px dashed #d5dce5;border-radius:12px;padding:55px 20px;text-align:center;color:#75808d}
+.empty strong{display:block;color:#354052;font-size:16px;margin-bottom:8px}
+.preview{display:grid;grid-template-columns:1fr 1fr;gap:10px;font-size:13px}
+.preview div{background:#f6f8fa;padding:10px;border-radius:8px;word-break:break-all}
+.note{font-size:12px;color:#77818e;line-height:1.6;margin-top:12px}
+#log{font-size:13px;line-height:1.6;color:#475467;margin-top:10px;white-space:pre-wrap}
+@media(max-width:650px){body{padding:14px}.toolbar{align-items:stretch}.field{flex:1}#prefix{width:100%}.status{width:100%;margin:0}.grid{grid-template-columns:repeat(2,minmax(0,1fr))}.thumb{height:120px}.preview{grid-template-columns:1fr}header{align-items:flex-start;flex-direction:column}}
+</style>
+</head>
+<body>
+<div class="app">
+<header><div><h1>图片排序与批量重命名</h1><p>查看缩略图 · 拖动排序 · 按顺序原地重命名</p></div><button class="secondary" id="helpBtn">使用说明</button></header>
+<section class="panel">
+  <div class="toolbar">
+    <button class="primary" id="pickBtn">选择图片文件夹</button>
+    <div class="field"><label for="prefix">文件名前缀</label><input id="prefix" value="Image"></div>
+    <div class="field"><label for="start">起始编号</label><input id="start" type="number" min="0" value="1"></div>
+    <div class="field"><label for="digits">编号位数</label><select id="digits"><option>2</option><option selected>3</option><option>4</option><option>5</option></select></div>
+    <button class="secondary" id="refreshBtn" disabled>重新扫描</button>
+    <span class="status" id="status">尚未选择文件夹</span>
+  </div>
+  <div class="note">支持 JPG、PNG、WEBP、GIF、BMP、TIFF、HEIC（浏览器能解码的格式才会显示缩略图）。建议先备份重要图片。</div>
+</section>
+<section class="panel">
+  <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px">
+    <strong>图片工作区</strong><span class="note" style="margin:0">按住鼠标左键拖动图片即可调整顺序</span>
+  </div>
+  <div id="grid" class="empty"><strong>还没有加载图片</strong>选择一个文件夹后，这里会显示所有图片缩略图。</div>
+</section>
+<section class="panel">
+  <strong>重命名预览</strong>
+  <div class="preview" style="margin-top:12px"><div><b>原文件名</b><br><span id="oldCount">—</span></div><div><b>新文件名</b><br><span id="newCount">—</span></div></div>
+  <div class="toolbar" style="margin-top:14px">
+    <button class="primary" id="renameBtn" disabled>确认并批量重命名</button>
+    <button class="secondary" id="undoBtn" disabled>撤销上一次重命名</button>
+    <span class="status" id="renameStatus">等待选择文件夹</span>
+  </div>
+  <div id="log"></div>
+  <div class="note">执行前会检查重名。重命名直接作用于所选文件夹，不会压缩或修改图片内容。此工具使用浏览器本地文件夹权限，不会上传图片。请保持页面打开直到操作完成。</div>
+</section>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+let dirHandle=null, items=[], dragIndex=-1, undoRecord=null, busy=false;
+const imageExt=/\.(jpe?g|png|gif|webp|bmp|tiff?|avif|heic|heif)$/i;
+const urlSet=[];
+function setStatus(t){$('status').textContent=t}
+function setLog(t){$('log').textContent=t}
+function cleanUrls(){while(urlSet.length)URL.revokeObjectURL(urlSet.pop())}
+function escapeHtml(s){return s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function getNewName(item,i){
+ const prefix=$('prefix').value.trim()||'Image';
+ const n=Math.max(0,Number($('start').value)||0)+i;
+ const digits=Number($('digits').value)||3;
+ const ext=item.name.includes('.')?item.name.slice(item.name.lastIndexOf('.')):'';
+ return `${prefix}_${String(n).padStart(digits,'0')}${ext}`;
+}
+function render(){
+ cleanUrls();
+ const grid=$('grid');
+ if(!items.length){grid.className='empty';grid.innerHTML='<strong>没有找到图片</strong>请确认所选文件夹内有支持的图片文件。';}
+ else{
+  grid.className='grid';grid.innerHTML='';
+  items.forEach((it,i)=>{
+   const card=document.createElement('div');card.className='card';card.draggable=true;card.dataset.index=i;
+   const thumb=document.createElement('div');thumb.className='thumb';
+   const img=document.createElement('img');img.alt=it.name;
+   const url=URL.createObjectURL(it.file);urlSet.push(url);img.src=url;
+   img.onerror=()=>{thumb.innerHTML='<span style="font-size:12px;color:#77818e;padding:8px;text-align:center">浏览器无法预览<br>'+escapeHtml(it.ext.toUpperCase())+'</span>'};
+   thumb.appendChild(img);
+   const meta=document.createElement('div');meta.className='meta';
+   const nn=getNewName(it,i);
+   meta.innerHTML=`<div class="number">顺序 ${String(i+1).padStart(2,'0')}</div><div class="filename" title="${escapeHtml(it.name)}">${escapeHtml(it.name)}</div><div class="newname" title="${escapeHtml(nn)}">→ ${escapeHtml(nn)}</div>`;
+   card.append(thumb,meta);
+   card.addEventListener('dragstart',e=>{dragIndex=i;card.classList.add('dragging');e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',String(i))});
+   card.addEventListener('dragend',()=>{card.classList.remove('dragging');document.querySelectorAll('.card').forEach(x=>x.classList.remove('over'));dragIndex=-1});
+   card.addEventListener('dragover',e=>{e.preventDefault();card.classList.add('over');e.dataTransfer.dropEffect='move'});
+   card.addEventListener('dragleave',()=>card.classList.remove('over'));
+   card.addEventListener('drop',e=>{e.preventDefault();card.classList.remove('over');const from=dragIndex,to=i;if(from<0||from===to)return;const [moved]=items.splice(from,1);items.splice(to,0,moved);render();});
+   grid.appendChild(card);
+  });
+ }
+ $('oldCount').textContent=items.length?`${items.length} 个文件`:'—';
+ $('newCount').textContent=items.length?`${getNewName(items[0],0)} … ${getNewName(items[items.length-1],items.length-1)}`:'—';
+ $('renameBtn').disabled=!dirHandle||!items.length||busy;
+ $('refreshBtn').disabled=!dirHandle||busy;
+ $('undoBtn').disabled=!undoRecord||busy;
+}
+async function scan(){
+ if(!dirHandle)return;
+ items=[];setStatus('正在读取文件夹…');setLog('');
+ for await(const [name,handle] of dirHandle.entries()){
+  if(handle.kind==='file'&&imageExt.test(name)){
+   try{const file=await handle.getFile();items.push({name,handle,file,ext:name.includes('.')?name.slice(name.lastIndexOf('.')):''})}catch(e){}
+  }
+ }
+ items.sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true,sensitivity:'base'}));
+ setStatus(`已加载 ${items.length} 张图片`);undoRecord=null;render();
+}
+$('pickBtn').onclick=async()=>{
+ if(!window.showDirectoryPicker){alert('当前浏览器不支持直接修改文件夹。请使用最新版 Chrome 或 Edge，并通过 HTTPS 或 localhost 打开此网页。');return}
+ try{dirHandle=await window.showDirectoryPicker({mode:'readwrite'});await scan()}catch(e){if(e.name!=='AbortError')alert('无法打开文件夹：'+e.message)}
+};
+$('refreshBtn').onclick=scan;
+['prefix','start','digits'].forEach(id=>$(id).addEventListener('input',render));
+$('renameBtn').onclick=async()=>{
+ if(busy||!dirHandle||!items.length)return;
+ const targets=items.map((it,i)=>getNewName(it,i));
+ const folded=targets.map(x=>x.toLocaleLowerCase());
+ if(new Set(folded).size!==folded.length){alert('新文件名发生重复，请修改前缀或编号设置。');return}
+ const selected=new Set(items.map(x=>x.name.toLocaleLowerCase()));
+ for(const name of targets){
+  try{const existing=await dirHandle.getFileHandle(name);if(!selected.has(name.toLocaleLowerCase())){alert(`目标文件已存在：${name}\n请更改前缀或编号，避免覆盖其他文件。`);return}}
+  catch(e){if(e.name!=='NotFoundError')throw e}
+ }
+ if(!confirm(`即将在当前文件夹中重命名 ${items.length} 张图片。\n\n第一张：${items[0].name} → ${targets[0]}\n最后一张：${items[items.length-1].name} → ${targets[targets.length-1]}\n\n此操作会直接修改原文件名。确定继续吗？`))return;
+ busy=true;render();setLog('正在重命名，请不要关闭页面…');
+ try{
+  // Two-phase move prevents filename swaps/collisions among the selected files.
+  const token='__renametmp_'+Date.now()+'_';
+  const staged=[];
+  for(let i=0;i<items.length;i++){
+   const temp=token+i+items[i].ext;
+   await items[i].handle.move(temp);
+   staged.push({temp,final:targets[i],original:items[i].name});
+   setLog(`正在暂存 ${i+1}/${items.length}`);
+  }
+  const completed=[];
+  for(let i=0;i<staged.length;i++){
+   const h=await dirHandle.getFileHandle(staged[i].temp);
+   await h.move(staged[i].final);
+   completed.push({from:staged[i].original,to:staged[i].final});
+   setLog(`正在完成 ${i+1}/${staged.length}`);
+  }
+  undoRecord=completed;
+  setLog(`完成：已重命名 ${completed.length} 张图片。\n如需恢复，可点击“撤销上一次重命名”。`);
+  await scan();
+ }catch(e){
+  setLog('重命名过程中出现错误：'+e.message+'\n请不要删除文件夹中的临时文件。如有文件名以 __renametmp_ 开头，请先保留它们。');
+  alert('重命名未能完整完成：'+e.message+'\n请查看页面底部提示。');
+  await scan();
+ }finally{busy=false;render()}
+};
+$('undoBtn').onclick=async()=>{
+ if(!undoRecord||busy)return;
+ if(!confirm(`将最近一次重命名的 ${undoRecord.length} 张图片恢复为原文件名？`))return;
+ busy=true;render();
+ try{
+  // Move all files to temporary names first, then restore original names.
+  const staged=[];
+  for(let i=0;i<undoRecord.length;i++){
+   const r=undoRecord[i],h=await dirHandle.getFileHandle(r.to);
+   const temp='__undo_'+Date.now()+'_'+i;
+   await h.move(temp);staged.push({temp,original:r.from});
+  }
+  for(const s of staged){const h=await dirHandle.getFileHandle(s.temp);await h.move(s.original)}
+  undoRecord=null;setLog('已撤销上一次重命名。');await scan();
+ }catch(e){setLog('撤销时出现错误：'+e.message);alert('撤销未能完成：'+e.message);await scan()}
+ finally{busy=false;render()}
+};
+$('helpBtn').onclick=()=>alert('使用方法：\n1. 使用最新版 Chrome 或 Edge 打开本网页。\n2. 点击“选择图片文件夹”，授权读取和修改权限。\n3. 用鼠标拖动缩略图调整顺序。\n4. 设置前缀、起始编号和编号位数。\n5. 检查预览后点击“确认并批量重命名”。\n\n注意：本工具使用浏览器的文件夹访问功能，建议先备份重要图片。');
+render();
+</script>
+</body>
+</html>
