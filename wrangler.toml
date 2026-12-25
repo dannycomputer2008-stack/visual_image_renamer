@@ -1,0 +1,5 @@
+name = "visual-image-renamer"
+compatibility_date = "2026-12-25"
+
+[assets]
+directory = "./public"
