@@ -302,9 +302,12 @@ async function buildThumbUrl(file){
   const rawUrl=URL.createObjectURL(file);
   if(!window.createImageBitmap||file.size<1.5*1024*1024)return rawUrl;
   try{
-    const bmp=await createImageBitmap(file,{resizeWidth:320,resizeHeight:320,resizeQuality:'medium'});
-    const canvas=document.createElement('canvas');canvas.width=bmp.width;canvas.height=bmp.height;
-    canvas.getContext('2d').drawImage(bmp,0,0);bmp.close();
+    const bmp=await createImageBitmap(file);
+    const scale=Math.min(1,320/Math.max(bmp.width,bmp.height));
+    const width=Math.max(1,Math.round(bmp.width*scale));
+    const height=Math.max(1,Math.round(bmp.height*scale));
+    const canvas=document.createElement('canvas');canvas.width=width;canvas.height=height;
+    canvas.getContext('2d').drawImage(bmp,0,0,width,height);bmp.close();
     const blob=await new Promise(res=>canvas.toBlob(res,'image/jpeg',0.82));
     if(blob){URL.revokeObjectURL(rawUrl);return URL.createObjectURL(blob)}
   }catch(_){}
