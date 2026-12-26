@@ -403,13 +403,18 @@ async function scan(){
       try{const file=await handle.getFile();raw.push({name,handle,file,ext:name.includes('.')?name.slice(name.lastIndexOf('.')):''})}catch(_){}
     }
   }
-  raw.sort((a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true,sensitivity:'base'}));
+  // Always load the workspace in natural filename order (e.g. 2 before 10).
+  const compareFileNames=(a,b)=>a.name.localeCompare(b.name,undefined,{numeric:true,sensitivity:'base'});
+  raw.sort(compareFileNames);
   const concurrency=8;
   for(let i=0;i<raw.length;i+=concurrency){
     const batch=raw.slice(i,i+concurrency);
     await Promise.all(batch.map(async entry=>{const url=await buildThumbUrl(entry.file);items.push({id:`img_${++seq}`,...entry,url})}));
     setStatus('statusThumbs',Math.min(i+concurrency,raw.length),raw.length);
   }
+  // Thumbnail generation is asynchronous; sort again after loading so the
+  // initial workspace order is guaranteed to match filename order.
+  items.sort(compareFileNames);
   setStatus('statusLoaded',items.length);undoRecord=null;
   const grid=$('grid');grid.className=items.length?'grid':'empty';grid.innerHTML='';render();
 }
